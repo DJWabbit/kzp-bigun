@@ -7,103 +7,27 @@
 * **Викладач:** Максим Олексів
 
 
-# Лабораторна робота №5 — склад автозапчастин
+# Лабораторна робота №6 — склад автозапчастин (Python)
 
-Лабораторна робота №5 додає параметризоване сховище `Repository<T>`, анотацію `@CsvColumn`, рефлексивний CSV-експортер і відновлення записів. Формат входу, звичайний звіт і попередні ключі не змінилися.
+Python-пакет `kzp_lab06` у теці [python/](python/README.md) читає CSV зі складом автозапчастин, відбирає дефіцитні позиції (залишок менше порогу, типово 10), будує множину виробників і вартість запасу за виробником та записує текстовий звіт. Пакет перевіряється pytest і ruff та збирається у wheel.
 
-Консольний застосунок для аналізу залишків автозапчастин (курс «Кросплатформні засоби програмування», рівень 2, варіант №4). Застосунок перевіряє записи CSV, обчислює кількість записів, сумарний складський залишок, вартість запасів і найдорожчу деталь. Некоректні рядки не переривають обробку: номер рядка та причина додаються до звіту.
-
-## Формат вхідного CSV
-
-Файл кодується UTF-8. Кожен рядок має п'ять полів, розділених крапкою з комою:
-
-```text
-sku;name;stock;unitPrice;supplier
+```powershell
+cd python
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m kzp_lab06.cli data\parts.csv reports\summary.txt
 ```
 
-`sku` — артикул, `name` — назва деталі, `stock` — невід'ємне ціле число, `unitPrice` — невід'ємне скінченне число з десятковою крапкою, `supplier` — постачальник. Текстові поля не можуть бути порожніми. Порожній рядок вважається помилкою. Приклад даних: [data/input.csv](data/input.csv).
+Формат CSV, коди завершення, ключі `--threshold` і `--from-java` та команди перевірок описано в [python/README.md](python/README.md). Звіт до роботи — [REPORT.md](REPORT.md).
 
-## Правила перевірки
+## Java-частина (ЛР №1–5)
 
-- `sku`, `name`, `supplier` — не `null` і не порожні;
-- `stock` — невід'ємне ціле число;
-- `unitPrice` — скінченне невід'ємне число.
-
-Об'єкт деталі з хибними значеннями створити неможливо: конструктор кидає виняток, а причина потрапляє до списку помилок звіту.
-
-## Види деталей
-
-Вид визначає артикул, тому окремого поля у CSV немає.
-
-| Артикул | Підтип | Гарантійна вартість |
-|---|---|---|
-| без `-R` у кінці | `OriginalPart` | 5% ціни × кількість |
-| закінчується на `-R` | `ReplacementPart` | max(3% ціни; 20 грн) × кількість |
-
-Ключ `--warranty` виводить гарантійну вартість у консоль після звичайного звіту; файл звіту не змінюється.
-
-## Запити до складу
-
-| Запит | Операція |
-|---|---|
-| деталі із залишком менше 10 | `filter` |
-| артикули | `map` |
-| вартість запасу за виробником | `groupingBy` |
-| статистика цін | `summarizingDouble` |
-| топ-5: ціна спаданням, назва зростанням | `sorted`, `limit` |
-| пошук за артикулом | `Optional` |
-
-`--queries` виводить перші п'ять запитів, `--find <артикул>` — пошук. Регістр артикула враховується. Вивід іде лише в консоль, файл звіту не змінюється. Приклад даних: [data/queries.csv](data/queries.csv).
-
-## Експорт та імпорт CSV
-
-Експорт створює окремий CSV: UTF-8, кома, перший рядок — заголовок, порядок стовпців — за іменами полів.
-
-```text
-артикул,виробник,назва,ціна,кількість
-FLT-014-R,Мотор-Сервіс,"Фільтр, масляний",320.0,25
-```
-
-Поле з комою, лапкою або перенесенням рядка береться в лапки, внутрішня лапка подвоюється. `--export <шлях>` записує деталі, читає їх назад і порівнює, `--import <шлях>` виводить артикули з файла. Помилки формату містять номер запису разом із заголовком. Приклади: [data/stock.csv](data/stock.csv), [data/stock-invalid.csv](data/stock-invalid.csv), [data/stock-empty.csv](data/stock-empty.csv).
-
-## Збірка та запуск
-
-Потрібен JDK 21. Maven Wrapper автоматично завантажує Maven під час першого запуску.
+Maven-проєкт у корені репозиторію: облік складу, ієрархія деталей, запити Stream API та CSV-експорт. Потрібен JDK 21.
 
 ```powershell
 .\mvnw.cmd clean verify
-.\mvnw.cmd package
-java -jar target/kzp-bigun-1.0.0.jar
-java -jar target/kzp-bigun-1.0.0.jar --input data/input.csv --output out/report.txt
-java -jar target/kzp-bigun-1.0.0.jar --warranty
-java -jar target/kzp-bigun-1.0.0.jar --input data/queries.csv --queries
-java -jar target/kzp-bigun-1.0.0.jar --find TIM-008
-java -jar target/kzp-bigun-1.0.0.jar --export target/stock.csv
-java -jar target/kzp-bigun-1.0.0.jar --import data/stock.csv
-java -jar target/kzp-bigun-1.0.0.jar --version
 java -jar target/kzp-bigun-1.0.0.jar --help
+java -jar target/kzp-bigun-1.0.0.jar --export target/stock.csv
 ```
 
-На Linux/macOS для збірки використовуйте `./mvnw clean verify` та `./mvnw package`.
-Без параметрів зчитується `data/input.csv`, а звіт записується в `out/report.txt` і одночасно виводиться в консоль. Версію задає `<version>` у `pom.xml`: під час збірки Maven підставляє її та номер збірки в `src/main/resources/version.properties`, тому локально `--version` виводить `1.0.0+local`.
-
-## Структура
-
-- `SparePart` — абстрактний базовий тип: спільні поля та правила, `fromCsv`, рівність за підтипом і артикулом.
-- `OriginalPart`, `ReplacementPart` — підтипи з різною гарантійною вартістю.
-- `PartKind` — вид деталі: підпис, визначення за артикулом, створення підтипу.
-- `WarrantyReport` — звіт про гарантійну вартість для `--warranty`.
-- `PartStreamQueries` — запити Stream API до складу.
-- `QueryReport` — форматування запитів для `--queries` і `--find`.
-- `Repository<T>` — параметризоване сховище.
-- `CsvColumn`, `CsvExporter` — анотація стовпця та рефлексивний експортер.
-- `CsvDocumentParser`, `CsvStorage` — розбір CSV, читання й запис файлів.
-- `SparePartRecord`, `StorageReport` — запис для CSV та вивід `--export` і `--import`.
-- `DataStorageException` — помилка зберігання із причиною.
-- `StockValue` — record із загальною кількістю та вартістю запасу.
-- `CsvParser` — перетворення помилки рядка на `ParseResult`.
-- `InventoryFileReader` — читання UTF-8 файлу та накопичення помилок із номерами рядків.
-- `InventoryStats` — обчислення показників варіанта.
-- `ReportFormatter` — форматування звіту, незалежне від локалі.
-- `Main` і `CliOptions` — обробка CLI та запуск програми.
-- `src/test/java` — тести JUnit 5.
+Дані: [data/input.csv](data/input.csv), [data/queries.csv](data/queries.csv), [data/stock.csv](data/stock.csv). CSV, створений ключем `--export`, Python-пакет читає з ключем `--from-java`, наприклад `../data/stock.csv`.
