@@ -8,6 +8,7 @@ from kzp_lab06.cli import main
 from kzp_lab06.convert import load_java_records
 from kzp_lab06.errors import DataError
 from kzp_lab06.loader import load_records
+from kzp_lab06.models import OriginalPart, ReplacementPart
 
 JAVA_STOCK = Path(__file__).parent.parent.parent / "data" / "stock.csv"
 JAVA_HEADER = "артикул,виробник,назва,ціна,кількість\n"
@@ -17,7 +18,7 @@ def test_reads_java_export() -> None:
     """Перевіряє файл, створений Java-експортером, разом із комою, лапками й перенесенням."""
     records = load_java_records(JAVA_STOCK)
 
-    assert [record["article"] for record in records] == [
+    assert [record.article for record in records] == [
         "BRK-001",
         "FLT-014-R",
         "SPK-210",
@@ -25,12 +26,14 @@ def test_reads_java_export() -> None:
         "OIL-101-R",
         "AMT-330",
     ]
-    assert records[1]["name"] == "Фільтр, масляний"
-    assert records[2]["name"] == 'Свічка "Іридій"'
-    assert records[3]["name"] == "Ремінь ГРМ\nкомплект"
-    assert records[4]["manufacturer"] == "Мотор-Сервіс, Львів"
-    assert records[0]["quantity"] == 12
-    assert records[0]["price"] == 1250.5
+    assert records[1].name == "Фільтр, масляний"
+    assert records[2].name == 'Свічка "Іридій"'
+    assert records[3].name == "Ремінь ГРМ\nкомплект"
+    assert records[4].manufacturer == "Мотор-Сервіс, Львів"
+    assert records[0].quantity == 12
+    assert records[0].price == 1250.5
+    assert [type(record) for record in records].count(ReplacementPart) == 2
+    assert isinstance(records[0], OriginalPart)
 
 
 def test_java_and_english_files_give_same_records(tmp_path: Path) -> None:
@@ -72,6 +75,7 @@ def test_cli_reads_java_export(tmp_path: Path) -> None:
     assert "Записів: 6\n" in report
     assert "- TIM-008 Ремінь ГРМ комплект: 7\n" in report
     assert "Загальна вартість: 61336.00\n" in report
+    assert "Оціночна вартість запасу: 58966.00\n" in report
 
 
 def test_cli_without_flag_rejects_java_export(tmp_path: Path) -> None:
