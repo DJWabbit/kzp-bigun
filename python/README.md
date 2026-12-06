@@ -1,6 +1,6 @@
-# kzp_lab06 — звіт про склад автозапчастин
+# kzp_lab06 — об'єктна модель складу автозапчастин
 
-Python-пакет лабораторної роботи №6 (варіант №4). Програма читає CSV, перевіряє записи, відбирає дефіцитні позиції, будує множину виробників і вартість запасу за виробником та записує текстовий звіт.
+Python-пакет лабораторних робіт №6–7 (варіант №4). Програма перетворює рядки CSV на об'єкти автозапчастин, відбирає дефіцитні позиції, будує множину виробників, рахує вартість запасу за виробником і записує текстовий звіт.
 
 ## Вимоги
 
@@ -29,7 +29,19 @@ python -m venv .venv
 | 1 | помилка даних, файла або однаковий вхідний і вихідний файл |
 | 2 | неправильні аргументи командного рядка |
 
-Повідомлення про помилку виводиться в `stderr`.
+Повідомлення про помилку виводиться в `stderr`, наприклад `Помилка: Рядок 3: поле quantity не може бути від'ємним`.
+
+## Модель
+
+| Клас | Роль |
+|---|---|
+| `Part` | базова сутність; властивості `article`, `name`, `quantity`, `price`, `manufacturer` перевіряються в setter |
+| `OriginalPart` | оригінальна деталь, `stock_value()` = `quantity * price * 1.0` |
+| `ReplacementPart` | замінник, `stock_value()` = `quantity * price * 0.85` |
+| `ValuablePart` | `Protocol` із властивостями та методами `base_value()` і `stock_value()` |
+| `StockSummary` | незмінний підсумок `@dataclass(frozen=True)` |
+
+Підтип обирає loader: артикул із суфіксом `-R` (без урахування регістру) дає `ReplacementPart`, інші — `OriginalPart`. Функції аналізу не перевіряють конкретний клас і працюють через спільний протокол.
 
 ## Формат CSV
 
@@ -53,16 +65,26 @@ FLT-014-R,"Фільтр, масляний",25,320.00,Мотор-Сервіс
 - Помилка називає номер рядка файла та поле: `Рядок 7: поле price має бути числом`.
 - `--from-java` читає CSV, створений Java-частиною (`артикул,виробник,назва,ціна,кількість`), за тими самими правилами.
 
-Приклад даних: [data/parts.csv](data/parts.csv), приклад звіту: [reports/summary.txt](reports/summary.txt).
+| Файл | Зміст |
+|---|---|
+| [data/parts.csv](data/parts.csv) | основний приклад, 7 записів обох підтипів |
+| [data/edge.csv](data/edge.csv) | дубль запису, нульова кількість і ціна, межа порогу |
+| [data/broken.csv](data/broken.csv) | рядок із від'ємною кількістю |
+| [data/empty.csv](data/empty.csv) | лише заголовок |
+
+## Звіт
+
+Приклад: [reports/summary.txt](reports/summary.txt). Перші 13 рядків збігаються зі звітом ЛР №6 ([reports/summary_lab6.txt](reports/summary_lab6.txt)); останній рядок `Оціночна вартість запасу` обчислюється методом `stock_value()` підтипів.
 
 ## Модулі
 
 | Модуль | Призначення |
 |---|---|
+| `models.py` | класи, `Protocol` і `StockSummary` |
 | `errors.py` | `DataError` |
-| `loader.py` | читання CSV і перетворення полів |
+| `loader.py` | CSV → об'єкти, вибір підтипу |
 | `convert.py` | читання CSV Java-частини |
-| `analysis.py` | відбір, множина виробників, агрегати |
+| `analysis.py` | відбір, множина виробників, вартість запасу |
 | `reporting.py` | текст звіту та запис у файл |
 | `cli.py` | аргументи та коди завершення |
 
@@ -79,6 +101,6 @@ FLT-014-R,"Фільтр, масляний",25,320.00,Мотор-Сервіс
 
 ```powershell
 python -m venv .venv-wheel
-.venv-wheel\Scripts\python -m pip install --no-deps dist\kzp_lab06-0.1.0-py3-none-any.whl
+.venv-wheel\Scripts\python -m pip install --no-deps dist\kzp_lab06-0.2.0-py3-none-any.whl
 .venv-wheel\Scripts\python -m kzp_lab06.cli data\parts.csv reports\wheel-summary.txt
 ```

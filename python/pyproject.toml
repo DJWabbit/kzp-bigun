@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kzp-lab06"
-version = "0.1.0"
-description = "Звіт про склад автозапчастин із CSV (ЛР №6, варіант №4)"
+version = "0.2.0"
+description = "Об'єктно-орієнтований звіт про склад автозапчастин із CSV (ЛР №6–7, варіант №4)"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]
