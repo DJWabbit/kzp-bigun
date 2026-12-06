@@ -1,3 +1,6 @@
+"""Обчислення над записами складу: відбір, множина виробників і агрегати."""
+
+
 def find_deficit_parts(
     records: list[dict[str, object]], threshold: int = 10
 ) -> list[dict[str, object]]:
@@ -30,6 +33,9 @@ def summarize_stock(
     **labels: str,
 ) -> dict[str, object]:
     """Формує зведення складу з підтримкою довільних метрик (*args) та підписів (**kwargs)."""
+    unknown = sorted(set(labels) - set(metrics))
+    if unknown:
+        raise ValueError(f"Підпис для невідомої метрики: {unknown[0]}")
     deficit = find_deficit_parts(records, threshold=threshold)
     total_value = sum(int(r["quantity"]) * float(r["price"]) for r in records)
     summary: dict[str, object] = {
@@ -46,5 +52,6 @@ def summarize_stock(
         if metric == "value":
             summary[label] = total_value
         else:
-            summary[label] = sum(float(record[metric]) for record in records)
+            convert = int if metric == "quantity" else float
+            summary[label] = sum(convert(record[metric]) for record in records)
     return summary
