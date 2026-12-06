@@ -1,36 +1,40 @@
 """Формування та запис текстового звіту про склад."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from .analysis import summarize_stock
+from .models import Part
 
 NONE = "немає"
 
 
-def format_report(records: list[dict[str, object]], threshold: int = 10) -> str:
-    """Формує детермінований звіт: дефіцитні позиції, виробники та вартість запасу."""
-    summary = summarize_stock(records, threshold=threshold)
-    # Сортування робить звіт незалежним від порядку рядків у CSV.
-    deficit = sorted(summary["deficit_parts"], key=lambda record: str(record["article"]))
-    manufacturers = sorted(summary["manufacturers"])
-    values = summary["value_by_manufacturer"]
+def format_report(parts: Sequence[Part], threshold: int = 10) -> str:
+    """Формує детермінований звіт: дефіцитні позиції, виробники та вартість запасу.
+
+    Рядки до «Загальна вартість» збігаються зі звітом ЛР №6; останній рядок містить
+    оціночну вартість запасу, обчислену поліморфним методом ``stock_value()``.
+    """
+    summary = summarize_stock(parts, threshold=threshold)
     lines = [
         "Звіт: склад автозапчастин",
-        f"Записів: {summary['total_records']}",
-        f"Поріг дефіциту: {threshold}",
-        f"Дефіцитні позиції: {len(deficit)}",
+        f"Записів: {summary.total_records}",
+        f"Поріг дефіциту: {summary.threshold}",
+        f"Дефіцитні позиції: {len(summary.deficit_parts)}",
     ]
+    # deficit_parts уже впорядковано за артикулом, тому звіт не залежить від порядку CSV.
     lines += [
-        f"- {record['article']} {one_line(record['name'])}: {record['quantity']}"
-        for record in deficit
+        f"- {part.article} {one_line(part.name)}: {part.quantity}" for part in summary.deficit_parts
     ]
-    lines.append(f"Виробники ({len(manufacturers)}): {', '.join(manufacturers) or NONE}")
-    if values:
+    manufacturers = ", ".join(summary.manufacturers) or NONE
+    lines.append(f"Виробники ({len(summary.manufacturers)}): {manufacturers}")
+    if summary.value_by_manufacturer:
         lines.append("Вартість запасу за виробником:")
-        lines += [f"- {name}: {value:.2f}" for name, value in values.items()]
+        lines += [f"- {name}: {value:.2f}" for name, value in summary.value_by_manufacturer]
     else:
         lines.append(f"Вартість запасу за виробником: {NONE}")
-    lines.append(f"Загальна вартість: {summary['total_value']:.2f}")
+    lines.append(f"Загальна вартість: {summary.total_value:.2f}")
+    lines.append(f"Оціночна вартість запасу: {summary.weighted_value:.2f}")
     return "\n".join(lines) + "\n"
 
 

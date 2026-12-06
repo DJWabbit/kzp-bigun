@@ -6,6 +6,7 @@ import pytest
 
 from kzp_lab06.cli import main
 from kzp_lab06.loader import load_records
+from kzp_lab06.models import OriginalPart, ReplacementPart
 from kzp_lab06.reporting import format_report, write_report
 
 PROJECT = Path(__file__).parent.parent
@@ -20,11 +21,20 @@ def test_report_for_sample_data_matches_saved_example() -> None:
     assert format_report(load_records(SAMPLE)) == expected
 
 
+def test_report_keeps_lab6_lines() -> None:
+    """Перевіряє сумісність: звіт ЛР №6 є початком нового звіту без змін."""
+    lab6 = (PROJECT / "reports" / "summary_lab6.txt").read_text(encoding="utf-8")
+    report = format_report(load_records(SAMPLE))
+
+    assert report.startswith(lab6)
+    assert report.removeprefix(lab6) == "Оціночна вартість запасу: 60113.50\n"
+
+
 def test_report_text() -> None:
     """Перевіряє порядок рядків і форматування чисел."""
     records = [
-        {"article": "B", "name": "Б", "quantity": 1, "price": 2.5, "manufacturer": "Я"},
-        {"article": "A", "name": "А", "quantity": 20, "price": 0.105, "manufacturer": "А"},
+        ReplacementPart("B-R", "Б", 1, 2.0, "Я"),
+        OriginalPart("A", "А", 20, 0.105, "А"),
     ]
 
     assert format_report(records) == (
@@ -32,12 +42,13 @@ def test_report_text() -> None:
         "Записів: 2\n"
         "Поріг дефіциту: 10\n"
         "Дефіцитні позиції: 1\n"
-        "- B Б: 1\n"
+        "- B-R Б: 1\n"
         "Виробники (2): А, Я\n"
         "Вартість запасу за виробником:\n"
         "- А: 2.10\n"
-        "- Я: 2.50\n"
-        "Загальна вартість: 4.60\n"
+        "- Я: 2.00\n"
+        "Загальна вартість: 4.10\n"
+        "Оціночна вартість запасу: 3.80\n"
     )
 
 
@@ -58,6 +69,7 @@ def test_report_for_empty_input() -> None:
         "Виробники (0): немає\n"
         "Вартість запасу за виробником: немає\n"
         "Загальна вартість: 0.00\n"
+        "Оціночна вартість запасу: 0.00\n"
     )
 
 
@@ -70,9 +82,7 @@ def test_report_with_empty_selection() -> None:
 
 def test_line_breaks_in_name_stay_in_one_line() -> None:
     """Перевіряє, що багаторядкова назва не ламає звіт."""
-    records = [
-        {"article": "A", "name": "Ремінь\r\n  ГРМ", "quantity": 1, "price": 1, "manufacturer": "П"}
-    ]
+    records = [OriginalPart("A", "Ремінь\r\n  ГРМ", 1, 1, "П")]
 
     assert "- A Ремінь ГРМ: 1\n" in format_report(records)
 
