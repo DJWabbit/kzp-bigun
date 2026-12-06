@@ -1,4 +1,4 @@
-"""Тести обчислень над записами складу."""
+"""Тести обчислень над об'єктами складу."""
 
 import pytest
 
@@ -7,33 +7,23 @@ from kzp_lab06.analysis import (
     stock_value_by_manufacturer,
     summarize_stock,
     unique_manufacturers,
+    weighted_value_by_manufacturer,
 )
+from kzp_lab06.models import OriginalPart, Part, ReplacementPart
 
-
-def part(article: str, quantity: int, price: float, manufacturer: str) -> dict[str, object]:
-    """Створює запис для тесту."""
-    return {
-        "article": article,
-        "name": "Деталь",
-        "quantity": quantity,
-        "price": price,
-        "manufacturer": manufacturer,
-    }
-
-
-RECORDS = [
-    part("BRK-001", 12, 1250.5, "АвтоПостач"),
-    part("OIL-101-R", 10, 780.0, "Мотор-Сервіс"),
-    part("TIM-008", 7, 2100.0, "АвтоПостач"),
-    part("LMP-055-R", 9, 150.0, "АвтоПостач"),
+RECORDS: list[Part] = [
+    OriginalPart("BRK-001", "Деталь", 12, 1250.5, "АвтоПостач"),
+    ReplacementPart("OIL-101-R", "Деталь", 10, 780.0, "Мотор-Сервіс"),
+    OriginalPart("TIM-008", "Деталь", 7, 2100.0, "АвтоПостач"),
+    ReplacementPart("LMP-055-R", "Деталь", 9, 150.0, "АвтоПостач"),
 ]
 
 
 def test_deficit_excludes_threshold_value() -> None:
-    """Перевіряє межу: запис із залишком 10 не є дефіцитним."""
-    articles = [record["article"] for record in find_deficit_parts(RECORDS)]
+    """Перевіряє межу: запис із залишком 10 не є дефіцитним, порядок – за артикулом."""
+    articles = [part.article for part in find_deficit_parts(RECORDS)]
 
-    assert articles == ["TIM-008", "LMP-055-R"]
+    assert articles == ["LMP-055-R", "TIM-008"]
 
 
 def test_deficit_uses_given_threshold() -> None:
@@ -59,34 +49,46 @@ def test_stock_value_by_manufacturer_is_sorted() -> None:
     assert stock_value_by_manufacturer([]) == {}
 
 
+def test_weighted_value_uses_subtype_formula() -> None:
+    """Перевіряє спільну функцію на об'єктах обох підтипів."""
+    values = weighted_value_by_manufacturer(RECORDS)
+
+    assert values["АвтоПостач"] == pytest.approx(15006.0 + 14700.0 + 1350.0 * 0.85)
+    assert values["Мотор-Сервіс"] == pytest.approx(7800.0 * 0.85)
+
+
 def test_summary_with_metrics_and_labels() -> None:
     """Перевіряє *args, **kwargs і типовий поріг."""
     summary = summarize_stock(RECORDS, "quantity", "price", "value", quantity="Одиниць")
+    metrics = dict(summary.extra_metrics)
 
-    assert summary["total_records"] == 4
-    assert len(summary["deficit_parts"]) == 2
-    assert summary["Одиниць"] == 38
-    assert isinstance(summary["Одиниць"], int)
-    assert summary["price"] == pytest.approx(4280.5)
-    assert summary["value"] == pytest.approx(38856.0)
-    assert summary["total_value"] == pytest.approx(38856.0)
+    assert summary.total_records == 4
+    assert len(summary.deficit_parts) == 2
+    assert metrics["Одиниць"] == 38
+    assert isinstance(metrics["Одиниць"], int)
+    assert metrics["price"] == pytest.approx(4280.5)
+    assert metrics["value"] == pytest.approx(38856.0)
+    assert summary.total_value == pytest.approx(38856.0)
+    assert summary.weighted_value == pytest.approx(38856.0 - (7800.0 + 1350.0) * 0.15)
 
 
 def test_summary_without_metrics_and_for_empty_input() -> None:
     """Перевіряє зведення без метрик і для порожнього входу."""
     summary = summarize_stock([], "value", threshold=5)
 
-    assert summary["total_records"] == 0
-    assert summary["deficit_parts"] == []
-    assert summary["manufacturers"] == set()
-    assert summary["value_by_manufacturer"] == {}
-    assert summary["value"] == 0
-    assert "value" not in summarize_stock(RECORDS)
+    assert summary.total_records == 0
+    assert summary.threshold == 5
+    assert summary.deficit_parts == ()
+    assert summary.manufacturers == ()
+    assert summary.value_by_manufacturer == ()
+    assert summary.extra_metrics == (("value", 0.0),)
+    assert summary.weighted_value == 0
+    assert summarize_stock(RECORDS).extra_metrics == ()
 
 
 def test_summary_rejects_unknown_metric_and_label() -> None:
     """Перевіряє, що помилка в назві не створює неповний звіт."""
     with pytest.raises(ValueError, match="Невідома метрика: weight"):
         summarize_stock(RECORDS, "weight")
-    with pytest.raises(ValueError, match="Підпис для невідомої метрики: value"):
+    with pytest.raises(ValueError, match="Невідомі підписи метрик: value"):
         summarize_stock(RECORDS, "quantity", value="Сума")

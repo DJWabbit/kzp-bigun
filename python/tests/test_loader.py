@@ -1,11 +1,12 @@
-"""Тести читання CSV."""
+"""Тести читання CSV і перетворення рядків на об'єкти."""
 
 from pathlib import Path
 
 import pytest
 
 from kzp_lab06.errors import DataError
-from kzp_lab06.loader import load_records
+from kzp_lab06.loader import create_part, load_records
+from kzp_lab06.models import OriginalPart, Part, ReplacementPart
 
 HEADER = "article,name,quantity,price,manufacturer\n"
 
@@ -17,7 +18,7 @@ def write_csv(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def load_text(tmp_path: Path, text: str) -> list[dict[str, object]]:
+def load_text(tmp_path: Path, text: str) -> list[Part]:
     """Читає записи з тексту CSV."""
     return load_records(write_csv(tmp_path, text))
 
@@ -36,23 +37,29 @@ def test_reads_and_converts_fields(tmp_path: Path) -> None:
         tmp_path, HEADER + ' BRK-001 ,"Фільтр, масляний", 12 ,1250.50, АвтоПостач \n'
     )
 
-    assert records == [
-        {
-            "article": "BRK-001",
-            "name": "Фільтр, масляний",
-            "quantity": 12,
-            "price": 1250.5,
-            "manufacturer": "АвтоПостач",
-        }
-    ]
-    assert isinstance(records[0]["quantity"], int)
+    assert records == [OriginalPart("BRK-001", "Фільтр, масляний", 12, 1250.5, "АвтоПостач")]
+    assert isinstance(records[0].quantity, int)
+
+
+def test_suffix_selects_subtype(tmp_path: Path) -> None:
+    """Перевіряє, що loader обирає підтип за суфіксом -R на межі завантаження."""
+    records = load_text(tmp_path, HEADER + "A-1,Д,1,1,П\nA-1-R,Д,1,1,П\nB-2-r,Д,1,1,П\n")
+
+    assert [type(record) for record in records] == [OriginalPart, ReplacementPart, ReplacementPart]
+
+
+def test_create_part_keeps_values() -> None:
+    """Перевіряє factory-функцію без файла."""
+    part = create_part(" OIL-101-R ", "Олива", 10, 780.0, "Мотор-Сервіс")
+
+    assert part == ReplacementPart("OIL-101-R", "Олива", 10, 780.0, "Мотор-Сервіс")
 
 
 def test_column_order_does_not_matter(tmp_path: Path) -> None:
     """Перевіряє, що стовпці можна переставити."""
     text = "manufacturer,price,quantity,name,article\nП,10.0,2,Деталь,A-1\n"
 
-    assert load_text(tmp_path, text)[0]["article"] == "A-1"
+    assert load_text(tmp_path, text)[0].article == "A-1"
 
 
 def test_header_only_gives_empty_list(tmp_path: Path) -> None:
@@ -108,7 +115,7 @@ def test_byte_order_mark_is_not_accepted(tmp_path: Path) -> None:
         ("A,Д,x,1,П", "Рядок 2: поле quantity має бути цілим числом"),
         ("A,Д,1.5,1,П", "Рядок 2: поле quantity має бути цілим числом"),
         ("A,Д,1,ціна,П", "Рядок 2: поле price має бути числом"),
-        ("A,Д,1,320,00,П", "Рядок 2: зайві значення"),
+        ("A,Д,1,320,00,П", "Рядок 2: зайві значення в рядку"),
         ("A,Д,-1,1,П", "Рядок 2: поле quantity не може бути від'ємним"),
         ("A,Д,1,-0.01,П", "Рядок 2: поле price не може бути від'ємним"),
         ("A,Д,1,nan,П", "Рядок 2: поле price має бути скінченним числом"),
@@ -117,7 +124,7 @@ def test_byte_order_mark_is_not_accepted(tmp_path: Path) -> None:
         ("A,,1,1,П", "Рядок 2: поле name не може бути порожнім"),
         ("A,Д,1,1,", "Рядок 2: поле manufacturer не може бути порожнім"),
         ("A,Д,1,1", "Рядок 2: бракує значення поля manufacturer"),
-        ("A,Д,1,1,П,ЗАЙВЕ", "Рядок 2: зайві значення"),
+        ("A,Д,1,1,П,ЗАЙВЕ", "Рядок 2: зайві значення в рядку"),
     ],
 )
 def test_wrong_row_names_line_and_field(tmp_path: Path, row: str, message: str) -> None:
@@ -129,6 +136,17 @@ def test_number_error_keeps_cause(tmp_path: Path) -> None:
     """Перевіряє, що першопричина зберігається через raise from."""
     error = assert_error(
         tmp_path, HEADER + "A,Д,x,1,П\n", "Рядок 2: поле quantity має бути цілим числом"
+    )
+
+    assert isinstance(error.__cause__, ValueError)
+
+
+def test_model_error_keeps_cause(tmp_path: Path) -> None:
+    """Перевіряє, що помилка setter-а стає DataError з номером рядка та причиною."""
+    error = assert_error(
+        tmp_path,
+        HEADER + "A,Д,1,1,П\nB,Д,-1,1,П\n",
+        "Рядок 3: поле quantity не може бути від'ємним",
     )
 
     assert isinstance(error.__cause__, ValueError)
@@ -156,6 +174,6 @@ def test_invalid_utf8_is_data_error(tmp_path: Path) -> None:
     path = tmp_path / "broken.csv"
     path.write_bytes(HEADER.encode("utf-8") + b"A,\xc3\x28,1,1,P\n")
 
-    with pytest.raises(DataError, match="не є коректним UTF-8") as error:
+    with pytest.raises(DataError, match="не у кодуванні UTF-8") as error:
         load_records(path)
     assert isinstance(error.value.__cause__, UnicodeDecodeError)
