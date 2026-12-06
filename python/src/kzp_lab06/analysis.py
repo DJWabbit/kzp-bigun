@@ -1,57 +1,84 @@
-"""Обчислення над записами складу: відбір, множина виробників і агрегати."""
+from collections.abc import Iterable, Sequence
+
+from .models import Part, StockSummary, ValuablePart
 
 
-def find_deficit_parts(
-    records: list[dict[str, object]], threshold: int = 10
-) -> list[dict[str, object]]:
-    """Відбирає запчастини із залишком нижче заданого порогу."""
-    return [record for record in records if int(record["quantity"]) < threshold]
+def find_deficit_parts(parts: Iterable[Part], threshold: int = 10) -> list[Part]:
+    """Відбирає запчастини із залишком нижче заданого порогу у стабільному порядку."""
+    selected = [part for part in parts if part.quantity < threshold]
+    return sorted(selected, key=Part.sort_key)
 
 
-def unique_manufacturers(records: list[dict[str, object]]) -> set[str]:
-    """Повертає множину унікальних виробників."""
-    return {str(record["manufacturer"]) for record in records}
+def unique_manufacturers(parts: Iterable[ValuablePart]) -> set[str]:
+    """Повертає множину унікальних виробників через спільний протокол."""
+    return {part.manufacturer for part in parts}
 
 
-def stock_value_by_manufacturer(records: list[dict[str, object]]) -> dict[str, float]:
-    """Обчислює сумарну вартість запасу за кожним виробником у відсортованому порядку."""
-    manufacturers = sorted(unique_manufacturers(records))
+def stock_value_by_manufacturer(parts: Iterable[ValuablePart]) -> dict[str, float]:
+    """Обчислює базову вартість запасу за кожним виробником у відсортованому порядку."""
+    items = list(parts)
+    manufacturers = sorted(unique_manufacturers(items))
     return {
         manufacturer: sum(
-            int(record["quantity"]) * float(record["price"])
-            for record in records
-            if record["manufacturer"] == manufacturer
+            part.base_value() for part in items if part.manufacturer == manufacturer
+        )
+        for manufacturer in manufacturers
+    }
+
+
+def weighted_value_by_manufacturer(parts: Iterable[ValuablePart]) -> dict[str, float]:
+    """Обчислює оціночну (поліморфну) вартість запасу за кожним виробником."""
+    items = list(parts)
+    manufacturers = sorted(unique_manufacturers(items))
+    return {
+        manufacturer: sum(
+            part.stock_value() for part in items if part.manufacturer == manufacturer
         )
         for manufacturer in manufacturers
     }
 
 
 def summarize_stock(
-    records: list[dict[str, object]],
+    parts: Sequence[Part],
     *metrics: str,
     threshold: int = 10,
     **labels: str,
-) -> dict[str, object]:
-    """Формує зведення складу з підтримкою довільних метрик (*args) та підписів (**kwargs)."""
-    unknown = sorted(set(labels) - set(metrics))
-    if unknown:
-        raise ValueError(f"Підпис для невідомої метрики: {unknown[0]}")
-    deficit = find_deficit_parts(records, threshold=threshold)
-    total_value = sum(int(r["quantity"]) * float(r["price"]) for r in records)
-    summary: dict[str, object] = {
-        "total_records": len(records),
-        "deficit_parts": deficit,
-        "manufacturers": unique_manufacturers(records),
-        "value_by_manufacturer": stock_value_by_manufacturer(records),
-        "total_value": total_value,
-    }
+) -> StockSummary:
+    """Формує незмінний підсумок складу з поліморфною оцінкою запасу."""
+    allowed_metrics = {"quantity", "price", "value", "weighted_value"}
+    unknown_labels = set(labels) - allowed_metrics
+    if unknown_labels:
+        unknown = ", ".join(sorted(unknown_labels))
+        raise ValueError(f"Невідомі підписи метрик: {unknown}")
+
+    deficit = tuple(find_deficit_parts(parts, threshold=threshold))
+    manufacturers = tuple(sorted(unique_manufacturers(parts)))
+    by_manufacturer = tuple(stock_value_by_manufacturer(parts).items())
+    total_value = sum(part.base_value() for part in parts)
+    weighted_value = sum(part.stock_value() for part in parts)
+
+    computed_metrics: list[tuple[str, float]] = []
     for metric in metrics:
-        if metric not in {"quantity", "price", "value"}:
+        if metric not in allowed_metrics:
             raise ValueError(f"Невідома метрика: {metric}")
         label = labels.get(metric, metric)
         if metric == "value":
-            summary[label] = total_value
+            val = float(total_value)
+        elif metric == "weighted_value":
+            val = float(weighted_value)
+        elif metric == "quantity":
+            val = float(sum(part.quantity for part in parts))
         else:
-            convert = int if metric == "quantity" else float
-            summary[label] = sum(convert(record[metric]) for record in records)
-    return summary
+            val = float(sum(part.price for part in parts))
+        computed_metrics.append((label, val))
+
+    return StockSummary(
+        total_records=len(parts),
+        threshold=threshold,
+        deficit_parts=deficit,
+        manufacturers=manufacturers,
+        value_by_manufacturer=by_manufacturer,
+        total_value=total_value,
+        weighted_value=weighted_value,
+        extra_metrics=tuple(computed_metrics),
+    )
