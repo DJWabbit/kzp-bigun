@@ -1,0 +1,2 @@
+class DataError(ValueError):
+    """Помилка формату або значення вхідних даних CSV."""
