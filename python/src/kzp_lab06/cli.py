@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .convert import load_java_records
 from .errors import DataError
 from .loader import load_records
 from .reporting import format_report, write_report
@@ -19,6 +20,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--threshold", type=int, default=10, help="поріг дефіциту залишку (типово 10)"
     )
+    parser.add_argument(
+        "--from-java",
+        action="store_true",
+        help="читати CSV Java-частини з українськими назвами стовпців",
+    )
     return parser.parse_args(argv)
 
 
@@ -33,7 +39,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Помилка: вхідний і вихідний файли мають відрізнятися", file=sys.stderr)
         return 1
     try:
-        records = load_records(args.input)
+        reader = load_java_records if args.from_java else load_records
+        records = reader(args.input)
         write_report(args.output, format_report(records, threshold=args.threshold))
     except DataError as error:
         print(f"Помилка: {error}", file=sys.stderr)
