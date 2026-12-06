@@ -8,3 +8,14 @@
 *.log
 .DS_Store
 CLAUDE.md
+
+# Python
+.venv/
+.venv-*/
+dist/
+build/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+python/reports/wheel-summary.txt
