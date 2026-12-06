@@ -1,4 +1,7 @@
+"""Читання CSV-файла автозапчастин і перетворення рядків на об'єкти моделі."""
+
 import csv
+from collections.abc import Mapping
 from pathlib import Path
 
 from .errors import DataError
@@ -21,48 +24,54 @@ def create_part(
     return OriginalPart(normalized_article, name, quantity, price, manufacturer)
 
 
-def load_records(path: Path) -> list[Part]:
-    """Читає CSV-файл автозапчастин у UTF-8 та перетворює рядки на об'єкти Part."""
+def load_records(path: Path, columns: Mapping[str, str] | None = None) -> list[Part]:
+    """Читає CSV-файл автозапчастин у UTF-8 та перетворює рядки на об'єкти Part.
+
+    ``columns`` зіставляє назви стовпців CSV з полями деталі; без нього очікуються
+    стовпці ``REQUIRED_FIELDS``. Номер рядка в помилці – фізичний рядок файла.
+    """
+    mapping = dict(columns) if columns is not None else {field: field for field in REQUIRED_FIELDS}
     try:
         with path.open("r", encoding="utf-8", newline="") as source:
             reader = csv.DictReader(source)
             fieldnames = reader.fieldnames
             if (
                 fieldnames is None
-                or len(fieldnames) != len(REQUIRED_FIELDS)
-                or set(fieldnames) != set(REQUIRED_FIELDS)
+                or len(fieldnames) != len(mapping)
+                or set(fieldnames) != set(mapping)
             ):
-                raise DataError("Некоректний заголовок CSV")
+                expected = ",".join(mapping)
+                raise DataError(f"Некоректний заголовок CSV: очікуються стовпці {expected}")
 
             records: list[Part] = []
             for row in reader:
                 row_number = reader.line_num
                 if None in row:
                     raise DataError(f"Рядок {row_number}: зайві значення в рядку")
-                if any(row.get(field) is None for field in REQUIRED_FIELDS):
-                    raise DataError(f"Рядок {row_number}: відсутні обов'язкові поля")
+                missing = [field for column, field in mapping.items() if row.get(column) is None]
+                if missing:
+                    raise DataError(f"Рядок {row_number}: бракує значення поля {missing[0]}")
+                values = {field: str(row[column]) for column, field in mapping.items()}
 
                 try:
-                    quantity = int(str(row["quantity"]).strip())
+                    quantity = int(values["quantity"].strip())
                 except ValueError as error:
                     raise DataError(
                         f"Рядок {row_number}: поле quantity має бути цілим числом"
                     ) from error
 
                 try:
-                    price = float(str(row["price"]).strip())
+                    price = float(values["price"].strip())
                 except ValueError as error:
-                    raise DataError(
-                        f"Рядок {row_number}: поле price має бути числом"
-                    ) from error
+                    raise DataError(f"Рядок {row_number}: поле price має бути числом") from error
 
                 try:
                     part = create_part(
-                        article=str(row["article"]),
-                        name=str(row["name"]),
+                        article=values["article"],
+                        name=values["name"],
                         quantity=quantity,
                         price=price,
-                        manufacturer=str(row["manufacturer"]),
+                        manufacturer=values["manufacturer"],
                     )
                 except ValueError as error:
                     raise DataError(f"Рядок {row_number}: {error}") from error

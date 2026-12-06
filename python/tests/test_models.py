@@ -1,8 +1,10 @@
+"""Тести об'єктної моделі: властивості, підтипи, рівність, dataclass і протокол."""
+
 from dataclasses import FrozenInstanceError
 import pytest
 
 from kzp_lab06.analysis import stock_value_by_manufacturer, weighted_value_by_manufacturer
-from kzp_lab06.models import OriginalPart, Part, ReplacementPart, StockSummary, ValuablePart
+from kzp_lab06.models import OriginalPart, ReplacementPart, StockSummary, ValuablePart
 
 
 def test_part_properties_and_validation() -> None:

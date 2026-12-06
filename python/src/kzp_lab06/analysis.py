@@ -1,3 +1,5 @@
+"""Аналіз складу над об'єктами через спільний протокол без перевірок підтипу."""
+
 from collections.abc import Iterable, Sequence
 
 from .models import Part, StockSummary, ValuablePart
@@ -19,9 +21,7 @@ def stock_value_by_manufacturer(parts: Iterable[ValuablePart]) -> dict[str, floa
     items = list(parts)
     manufacturers = sorted(unique_manufacturers(items))
     return {
-        manufacturer: sum(
-            part.base_value() for part in items if part.manufacturer == manufacturer
-        )
+        manufacturer: sum(part.base_value() for part in items if part.manufacturer == manufacturer)
         for manufacturer in manufacturers
     }
 
@@ -31,9 +31,7 @@ def weighted_value_by_manufacturer(parts: Iterable[ValuablePart]) -> dict[str, f
     items = list(parts)
     manufacturers = sorted(unique_manufacturers(items))
     return {
-        manufacturer: sum(
-            part.stock_value() for part in items if part.manufacturer == manufacturer
-        )
+        manufacturer: sum(part.stock_value() for part in items if part.manufacturer == manufacturer)
         for manufacturer in manufacturers
     }
 
@@ -44,9 +42,12 @@ def summarize_stock(
     threshold: int = 10,
     **labels: str,
 ) -> StockSummary:
-    """Формує незмінний підсумок складу з поліморфною оцінкою запасу."""
+    """Формує незмінний підсумок складу з поліморфною оцінкою запасу.
+
+    Підпис з ``labels`` дозволено лише для метрики, переданої в ``metrics``.
+    """
     allowed_metrics = {"quantity", "price", "value", "weighted_value"}
-    unknown_labels = set(labels) - allowed_metrics
+    unknown_labels = set(labels) - set(metrics)
     if unknown_labels:
         unknown = ", ".join(sorted(unknown_labels))
         raise ValueError(f"Невідомі підписи метрик: {unknown}")
@@ -62,12 +63,14 @@ def summarize_stock(
         if metric not in allowed_metrics:
             raise ValueError(f"Невідома метрика: {metric}")
         label = labels.get(metric, metric)
+        val: float
         if metric == "value":
             val = float(total_value)
         elif metric == "weighted_value":
             val = float(weighted_value)
         elif metric == "quantity":
-            val = float(sum(part.quantity for part in parts))
+            # Кількість лишається цілим числом, як і в моделі.
+            val = sum(part.quantity for part in parts)
         else:
             val = float(sum(part.price for part in parts))
         computed_metrics.append((label, val))
